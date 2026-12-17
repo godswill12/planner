@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens without internet.
 // Always tries the network first, so an updated index.html shows up on the next open.
-const CACHE = 'tasks-money-v1';
+const CACHE = 'oliael-v2';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

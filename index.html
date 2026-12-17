@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tasks and money</title>
-<meta name="claude:search" content="A personal planner with an overview of monthly salary and income against spending, recurring bills and what is coming up; a task board where cards move between To do, Ongoing and Done with start and due dates; a monthly expense tracker with a budget and category breakdown; a shopping list whose items become linked expenses once bought; and a debt planner showing how much to pay each month and when each debt clears. Like a kanban board combined with a budgeting app. Black header, steel-grey panels, white cards and red accents.">
+<title>Oliael</title>
+<meta name="claude:search" content="Oliael, a personal planner with an overview of monthly salary and income against spending, recurring bills and what is coming up; a task board where cards move between To do, Ongoing and Done with start and due dates; a monthly expense tracker with a budget and category breakdown; a shopping list whose items become linked expenses once bought; and a debt planner showing how much to pay each month and when each debt clears. Like a kanban board combined with a budgeting app. Black header, steel-grey panels, white cards and red accents.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tasks & money">
+<meta name="apple-mobile-web-app-title" content="Oliael">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0b0d0e">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -67,8 +67,10 @@ textarea{min-height:80px;resize:vertical}
 .i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .add{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-bottom:14px;background:var(--card);padding:12px;border-radius:12px}
 .add label,.fl{display:grid;gap:2px;font-size:13px;color:var(--mute)}
-#tAdd{grid-template-columns:minmax(0,2.2fr) repeat(4,minmax(0,1fr)) auto}
-@media(max-width:980px){#tAdd{grid-template-columns:repeat(4,minmax(0,1fr))}#tAdd .wide,#tAdd button{grid-column:1/-1}}
+#tAdd{grid-template-columns:minmax(0,1.8fr) minmax(0,1.7fr) minmax(0,1.7fr) minmax(0,.9fr) minmax(0,1fr) auto}
+.dt{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:4px}
+.dt input{padding-inline:6px}
+@media(max-width:1100px){#tAdd{grid-template-columns:repeat(4,minmax(0,1fr))}#tAdd .wide,#tAdd button{grid-column:1/-1}#tAdd .dtw{grid-column:span 2}}
 @media(max-width:760px){.add,#tAdd{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.add .wide{grid-column:1/-1}.add button{grid-column:1/-1}}
 .bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink);border-radius:4px}
@@ -195,7 +197,7 @@ dialog label.chk input{width:22px;height:22px;min-height:0}
 <header>
   <div class="wrap">
     <div class="top">
-      <h1>Tasks and money</h1>
+      <h1>Oliael</h1>
       <label for="cur">Currency
         <select id="cur">
           <option>NGN</option><option>USD</option><option>EUR</option><option>GBP</option><option>CAD</option><option>AUD</option><option>KES</option><option>GHS</option><option>ZAR</option><option>INR</option><option>AED</option><option>JPY</option>
@@ -268,8 +270,8 @@ dialog label.chk input{width:22px;height:22px;min-height:0}
     <div class="figs" id="tFigs"></div>
     <form class="add" id="tAdd" autocomplete="off">
       <label class="wide">Task<input id="tTitle" placeholder="What needs doing?" required></label>
-      <label>Start<input type="date" id="tStart"></label>
-      <label>Due<input type="date" id="tDue"></label>
+      <div class="fl dtw"><span>Starts</span><div class="dt"><input type="date" id="tStart" aria-label="Start date"><input type="time" id="tStartT" aria-label="Start time"></div></div>
+      <div class="fl dtw"><span>Due</span><div class="dt"><input type="date" id="tDue" aria-label="Due date"><input type="time" id="tDueT" aria-label="Due time"></div></div>
       <label>Priority<select id="tPri"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label>
       <label>Repeats<select id="tRep"><option value="">Never</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></label>
       <button class="pri"><svg class="i"><use href="#i-plus"/></svg>Add task</button>
@@ -483,33 +485,40 @@ function tMatch(t){
   switch(tF){
     case'today':return t.status==='doing'||(t.status!=='done'&&t.due&&t.due<=today)||(t.status==='done'&&t.doneAt===today);
     case'week':return!!t.due&&days(t.due,today)<=7&&(t.status!=='done'||days(today,t.doneAt||today)<=7);
-    case'over':return t.status!=='done'&&!!t.due&&t.due<today;
+    case'over':return isOver(t);
     case'nodate':return!t.due;
     default:return true}
 }
-function tSort(a,b){if(a.status==='done')return(b.doneAt||'').localeCompare(a.doneAt||'')||b.created-a.created;return(a.due||'9999').localeCompare(b.due||'9999')||PR[a.pri||'normal']-PR[b.pri||'normal']||a.created-b.created}
+/* task times: a date with an optional HH:MM; a due date without a time means end of that day */
+const toMs=(d,t,end)=>{const x=pd(d);if(t){const[h,m]=t.split(':').map(Number);x.setHours(h||0,m||0,0,0)}else if(end)x.setHours(23,59,59,0);return x.getTime()};
+const fmtT=t=>{if(!t)return'';const[h,m]=t.split(':').map(Number);return new Date(2000,0,1,h||0,m||0).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+const fdt=(d,t)=>fd(d)+(t?', '+fmtT(t):'');
+const dur=ms=>{const mins=Math.max(1,Math.round(ms/6e4));if(mins<60)return mins+'m';const h=Math.floor(mins/60),m=mins%60;if(h<48)return h+'h'+(m?' '+m+'m':'');return pl(Math.round(h/24),'day')};
+const isOver=t=>t.status!=='done'&&!!t.due&&toMs(t.due,t.dueTime,1)<Date.now();
+function tSort(a,b){if(a.status==='done')return(b.doneAt||'').localeCompare(a.doneAt||'')||b.created-a.created;return((a.due||'9999')+(a.dueTime||'99')).localeCompare((b.due||'9999')+(b.dueTime||'99'))||PR[a.pri||'normal']-PR[b.pri||'normal']||a.created-b.created}
 function tf(t){
-  const today=td(),s=[];let cls='',prog=null;
+  const today=td(),now=Date.now(),s=[];let cls='',prog=null,frame='';
+  if(t.start&&t.due){const a=toMs(t.start,t.startTime),b=toMs(t.due,t.dueTime,1);frame=`${fdt(t.start,t.startTime)} → ${fdt(t.due,t.dueTime)}${b>a&&(t.startTime||t.dueTime||t.start!==t.due)?' · '+dur(b-a):''}`}
   if(t.status==='done'){
     s.push('Done '+fd(t.doneAt));
     if(t.due&&t.doneAt){const d=days(t.doneAt,t.due);if(d>0)s.push(pl(d,'day')+' late');else if(d<0)s.push(pl(-d,'day')+' early');else s.push('on the due date')}
     if(t.startedAt&&t.doneAt){const d=days(t.doneAt,t.startedAt);s.push('took '+(d?pl(d,'day'):'under a day'))}
   }else{
-    if(t.start&&t.start>today)s.push('Starts '+fd(t.start));
-    if(t.due){const d=days(t.due,today);
-      if(d<0){s.push('Overdue by '+pl(-d,'day'));cls='late'}
-      else if(d===0){s.push('Due today');cls='soon'}
-      else if(d===1){s.push('Due tomorrow');cls='soon'}
-      else s.push('Due '+fd(t.due)+' · '+d+' days left');
-      const st=t.start||t.made;
-      if(st&&st<=today){const span=Math.max(1,days(t.due,st));prog=Math.min(100,Math.max(3,days(today,st)/span*100))}
+    if(t.start){const a=toMs(t.start,t.startTime);if(a>now)s.push('Starts '+(t.start===today&&t.startTime?'in '+dur(a-now):fdt(t.start,t.startTime)))}
+    if(t.due){const end=toMs(t.due,t.dueTime,1),left=end-now,d=days(t.due,today);
+      if(left<0){s.push('Overdue by '+(t.dueTime&&d===0?dur(-left):pl(Math.max(1,-d),'day')));cls='late'}
+      else if(d===0){s.push(t.dueTime?'Due today '+fmtT(t.dueTime)+' · '+dur(left)+' left':'Due today');cls='soon'}
+      else if(d===1){s.push('Due tomorrow'+(t.dueTime?' '+fmtT(t.dueTime):''));cls='soon'}
+      else s.push('Due '+fdt(t.due,t.dueTime)+' · '+d+' days left');
+      const st=t.start?toMs(t.start,t.startTime):t.made?toMs(t.made):null;
+      if(st!==null&&st<=now)prog=Math.min(100,Math.max(3,(now-st)/Math.max(6e4,end-st)*100));
     }
     if(t.status==='doing'&&t.startedAt){const d=days(today,t.startedAt);s.push(d?'ongoing for '+pl(d,'day'):'started today')}
   }
-  return{txt:s.join(' · '),cls,prog}
+  return{txt:s.join(' · '),cls,prog,frame}
 }
 function taskCard(t){
-  const{txt,cls,prog}=tf(t),st=t.status;
+  const{txt,cls,prog,frame}=tf(t),st=t.status;
   const mv={
     todo:`<button class="sm" data-act="move" data-to="doing">Start${ico('right')}</button>`,
     doing:`<button class="sm ib" data-act="move" data-to="todo" aria-label="Back to To do" title="Back to To do">${ico('left')}</button><button class="sm" data-act="move" data-to="done">${ico('check')}Done</button>`,
@@ -517,6 +526,7 @@ function taskCard(t){
   return`<article class="task${st==='done'?' done':''}" draggable="${FINE}" data-id="${esc(t.id)}">
     <div>${t.pri==='high'?'<span class="pill hi">High</span> ':t.pri==='low'?'<span class="pill">Low</span> ':''}${RP[t.repeat]?`<span class="pill">${RP[t.repeat][0]}</span> `:''}<span class="t">${esc(t.title)}</span></div>
     ${t.notes?`<p class="note">${esc(t.notes)}</p>`:''}
+    ${frame?`<p class="meta">${esc(frame)}</p>`:''}
     ${txt?`<p class="meta ${cls}">${esc(txt)}</p>`:''}
     ${prog!=null?`<div class="bar" title="Time used"><i class="${cls==='late'?'over':''}" style="width:${prog.toFixed(1)}%"></i></div>`:''}
     <div class="acts">${mv}<span class="sp"></span><button class="ib ghost" data-act="edit-task" aria-label="Edit task">${ico('edit')}</button><button class="ib ghost" data-act="del-task" aria-label="Delete task">${ico('trash')}</button></div>
@@ -525,7 +535,7 @@ function taskCard(t){
 function renderTasks(){
   const all=Object.values(S.tasks),today=td();
   const open=all.filter(t=>t.status==='todo').length,doing=all.filter(t=>t.status==='doing').length;
-  const over=all.filter(t=>t.status!=='done'&&t.due&&t.due<today).length;
+  const over=all.filter(isOver).length;
   const wk=all.filter(t=>t.status==='done'&&t.doneAt&&days(today,t.doneAt)<7).length;
   const dueSoon=all.filter(t=>t.status!=='done'&&t.due&&t.due>=today&&days(t.due,today)<=7).length;
   $('#tFigs').innerHTML=[['To do',open],['Ongoing',doing],['Due in 7 days',dueSoon],['Overdue',over,over?'red':''],['Done this week',wk]].map(([l,v,c])=>`<div class="fig"><span class="lab">${l}</span><span class="num ${c||''}">${v}</span></div>`).join('');
@@ -547,14 +557,14 @@ function moveTask(id,to){
     const step=s=>t.repeat==='monthly'?dayIn(addM(s.slice(0,7),1),day):addDays(s,RP[t.repeat][1]);
     let nd=step(base);while(nd<today)nd=step(nd);
     const off=t.start&&t.due?days(t.due,t.start):null;
-    const n={id:gid(),title:t.title,notes:t.notes||'',pri:t.pri||'normal',repeat:t.repeat,due:nd,start:off!==null?addDays(nd,-off):'',status:'todo',made:today,created:Date.now()};
+    const n={id:gid(),title:t.title,notes:t.notes||'',pri:t.pri||'normal',repeat:t.repeat,due:nd,start:off!==null?addDays(nd,-off):'',startTime:t.startTime||'',dueTime:t.dueTime||'',status:'todo',made:today,created:Date.now()};
     if(t.repeat==='monthly')n.rday=day;
     t.nextId=n.id;ch.push(['tasks',null,n]);msg='Done. The next one is due '+fd(nd)+'.';
   }
   if(o.status==='done'&&to!=='done'&&t.nextId){const nx=S.tasks[t.nextId];if(nx&&nx.status==='todo')ch.push(['tasks',nx,null]);delete t.nextId}
   ch.push(['tasks',o,t]);apply(ch);if(msg)toast(msg);
 }
-const taskFields=[{k:'title',l:'Task',req:1},{row:[{k:'start',l:'Start date',t:'date'},{k:'due',l:'Due date',t:'date'}]},{row:[{k:'pri',l:'Priority',t:'select',o:[['normal','Normal'],['high','High'],['low','Low']]},{k:'status',l:'Column',t:'select',o:COLS}]},{k:'repeat',l:'Repeats',t:'select',o:[['','Never'],...Object.entries(RP).map(([k,v])=>[k,v[0]])]},{k:'notes',l:'Notes',t:'textarea'}];
+const taskFields=[{k:'title',l:'Task',req:1},{row:[{k:'start',l:'Start date',t:'date'},{k:'startTime',l:'Start time',t:'time'}]},{row:[{k:'due',l:'Due date',t:'date'},{k:'dueTime',l:'Due time',t:'time'}]},{row:[{k:'pri',l:'Priority',t:'select',o:[['normal','Normal'],['high','High'],['low','Low']]},{k:'status',l:'Column',t:'select',o:COLS}]},{k:'repeat',l:'Repeats',t:'select',o:[['','Never'],...Object.entries(RP).map(([k,v])=>[k,v[0]])]},{k:'notes',l:'Notes',t:'textarea'}];
 
 /* ---------- expenses ---------- */
 function budgetFor(m){const b=S.settings.budgets||{};if(b[m]!==undefined&&b[m]!=='')return{v:num(b[m]),own:1};const ks=Object.keys(b).filter(k=>k<m&&b[k]!=='').sort();return ks.length?{v:num(b[ks.at(-1)]),from:ks.at(-1)}:{v:0}}
@@ -797,7 +807,7 @@ function renderOverview(){
   if(sal&&num(sal.amount))nx.forEach(m=>{const d=dayIn(m,clampDay(sal.day)),dd=days(d,today);if(dd>=0&&dd<=14&&!incIn(m).some(x=>x.source==='Salary'))up.push([d,'Salary'+(sal.label?' · '+sal.label:''),num(sal.amount),'in'])});
   bills.forEach(b=>nx.forEach(m=>{const d=dayIn(m,clampDay(b.day)),dd=days(d,today);if(!(b.paid||{})[m]&&dd<=14&&(dd>=0||m===cur))up.push([d,b.name,num(b.amount),dd<0?'late':''])}));
   Object.values(S.debts).filter(d=>num(d.balance)>0&&d.dueDay).forEach(d=>{const n=nextDue(num(d.dueDay));if(!n||days(n,today)>14)return;if(n.startsWith(cur)&&(d.payments||[]).some(p=>(p.date||'').startsWith(cur)))return;up.push([n,'Debt: '+d.name,(P.rows[0]&&P.rows[0].pay[d.id])||num(d.min),''])});
-  Object.values(S.tasks).filter(t=>t.status!=='done'&&t.due&&days(t.due,today)<=14).forEach(t=>up.push([t.due,'Task: '+t.title,null,t.due<today?'late':'']));
+  Object.values(S.tasks).filter(t=>t.status!=='done'&&t.due&&days(t.due,today)<=14).forEach(t=>up.push([t.due,'Task: '+t.title+(t.dueTime?' · '+fmtT(t.dueTime):''),null,isOver(t)?'late':'']));
   up.sort((a,b)=>a[0].localeCompare(b[0]));
   $('#oUp').innerHTML=up.slice(0,15).map(([d,l,a,c])=>`<div class="row"><span class="upd ${c==='late'?'late':''}">${d===today?'Today':esc(fd(d))}</span><span class="grow ${c==='late'?'late':''}">${esc(l)}</span>${a!=null?`<span class="amt ${c==='in'?'ok':''}">${c==='in'?'+':''}${money(a)}</span>`:''}</div>`).join('')||'<p class="empty">Nothing due in the next two weeks.</p>';
   // income list
@@ -907,7 +917,8 @@ addEventListener('hashchange',route);
 /* ---------- events ---------- */
 $('#cur').onchange=e=>{S.settings={...S.settings,currency:e.target.value,curSet:true};saveSettings()};
 $('#tAdd').onsubmit=e=>{e.preventDefault();const title=$('#tTitle').value.trim();if(!title)return;
-  put('tasks',{id:gid(),title,start:$('#tStart').value,due:$('#tDue').value,pri:$('#tPri').value,repeat:$('#tRep').value,status:'todo',made:td(),created:Date.now()});
+  const sT=$('#tStartT').value,dT=$('#tDueT').value;
+  put('tasks',{id:gid(),title,start:$('#tStart').value||(sT?td():''),startTime:sT,due:$('#tDue').value||(dT?td():''),dueTime:dT,pri:$('#tPri').value,repeat:$('#tRep').value,status:'todo',made:td(),created:Date.now()});
   e.target.reset();$('#tTitle').focus()};
 $('#tChips').onclick=e=>{const b=e.target.closest('.chip');if(b){tF=b.dataset.f;render()}};
 $('#tSearch').oninput=e=>{tQ=e.target.value.trim().toLowerCase();render()};
@@ -1001,6 +1012,7 @@ board.addEventListener('touchend',e=>{if(!tch)return;clearTimeout(tch.timer);if(
 
 route();
 init();
+setInterval(()=>{if(mode!=='loading'&&(view==='tasks'||view==='overview')&&!dlg.open&&!document.hidden)render()},60000);
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('form.add input,form.add textarea,form.add select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
