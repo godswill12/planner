@@ -1,6 +1,8 @@
-// Keeps a copy of the app on the phone so it opens without internet.
-// Always tries the network first, so an updated index.html shows up on the next open.
-const CACHE = 'oliael-v2';
+// Keeps a copy of Oliael on the phone so it opens instantly, even on a slow
+// connection or with no internet. It shows the saved copy straight away and
+// checks for a newer version in the background: an update you upload shows up
+// the next time you open the app after that.
+const CACHE = 'oliael-v3';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -8,20 +10,34 @@ self.addEventListener('install', e => {
   self.skipWaiting();
 });
 
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
 
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  e.respondWith(
-    fetch(req)
+  const url = new URL(req.url);
+  const same = url.origin === location.origin;
+  const font = /(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
+  if (!same && !font) return;
+
+  e.respondWith(caches.open(CACHE).then(async cache => {
+    const saved = await cache.match(req, { ignoreSearch: same });
+    const fresh = fetch(req)
       .then(res => {
-        if (res.ok && new URL(req.url).origin === location.origin) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
-        }
+        if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
         return res;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then(m => m || caches.match('index.html')))
-  );
+      .catch(() => saved || cache.match('index.html'));
+    if (saved) {
+      e.waitUntil(fresh.catch(() => {}));
+      return saved;
+    }
+    return fresh;
+  }));
 });

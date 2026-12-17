@@ -14,7 +14,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link id="gf" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<script>{const l=document.getElementById('gf'),on=()=>{l.media='all'};l.sheet?on():l.addEventListener('load',on)}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--card:light-dark(#fff,#22272b);--col:light-dark(#c3cad1,#1c2024);--ink:light-dark(#0b0d0e,#eef1f3);--mute:light-dark(#47515a,#9ba5ae);--line:light-dark(#b2bac2,#363d43);--soft:light-dark(#e6eaee,#2c3237);--red:#e8251a;--redt:light-dark(#c01a10,#ff7066)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -429,7 +430,7 @@ async function init(){
   if(!window.claude||!window.claude.use){
     mode='local';loadLocal();ready('');
     // own website: work offline, ask the phone to keep the data
-    try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch{}
+    try{if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch{}
     try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch{}
     return}
   const slow=setTimeout(()=>{if(mode==='loading')$('#note').textContent='Still trying to reach your saved data…'},10000);
